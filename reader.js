@@ -74,7 +74,8 @@ function bindImage(img){
  const q=img.dataset.media
  const id=identify(q)
  if(!id||!session.map[id.path])return
- get(id.path).then(value=>{if(q===img.dataset.media&&img.getAttribute('src')!==value)img.src=value})
+ const attr=img instanceof SVGImageElement?'href':'src'
+ get(id.path).then(value=>{if(q===img.dataset.media&&img.getAttribute(attr)!==value)img.setAttribute(attr,value)})
  .catch(()=>{if(img.isConnected)img.alt='Picture unavailable. Please reload to try again.'})
 }
 const lazy='IntersectionObserver'in window?new IntersectionObserver(entries=>{
@@ -99,7 +100,7 @@ function routeAnchor(a){
  if(a.href!==v)a.href=v
 }
 function bind(el){
- if(el instanceof HTMLImageElement && el.dataset.media){
+ if((el instanceof HTMLImageElement || el instanceof SVGImageElement) && el.dataset.media){
   if(lazy&&el.loading==='lazy'&&!el.getAttribute('src'))lazy.observe(el)
   else bindImage(el)
  }
@@ -108,7 +109,7 @@ function bind(el){
 function connect(el){
  if(el.nodeType!==1)return
  bind(el)
- el.querySelectorAll('img[data-media],a[href]').forEach(bind)
+ el.querySelectorAll('img[data-media],image[data-media],a[href]').forEach(bind)
 }
 const observer=new MutationObserver(recs=>{
  for(const r of recs){
@@ -137,7 +138,7 @@ async function openMedia(a){
  if(label)label.textContent='Preparing your copy…'
  try{
   const url=await get(path,p=>{if(label)label.textContent='Preparing your copy · '+p+'%'})
-  if(a.hasAttribute('download')){
+  if(a.hasAttribute('download')||session.map[path][0]==='application/pdf'){
    const save=document.createElement('a');save.href=url;save.download=a.download||path.split('/').pop()
    document.body.appendChild(save);save.click();save.remove()
    if(label)label.textContent=previous
@@ -148,7 +149,7 @@ async function openMedia(a){
 function scroll(){
  if(!hash())return
  const el=document.getElementById(hash().slice(1))
- if(el&&(session.page.startsWith('school/')||session.page.startsWith('history/')))el.scrollIntoView({block:'start'})
+ if(el&&/^(school|history|service|portrait)\//.test(session.page))el.scrollIntoView({block:'start'})
 }
 function addScript(source){
  const u=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
@@ -166,7 +167,7 @@ async function load(){
  const film=media.find(k=>session.map[k][0]==='video/mp4')
  const poster=media.find(k=>k.endsWith('/poster.jpg'))
  window.invite={
-  get hash(){return hash()},get search(){return search()},
+  get hash(){return hash()},set hash(value){location.hash=signed(value,search())},get search(){return search()},
   push:(...args)=>jump('pushState',...args),replace:(...args)=>jump('replaceState',...args),
   poster(el){get(poster).then(v=>el.poster=v).catch(()=>{})},
   setFilm(el,status,ready,fail){
@@ -187,6 +188,7 @@ async function load(){
   const a=e.target.closest('a')
   if(!(a instanceof HTMLAnchorElement))return
   routeAnchor(a)
+  if(session.page==='prints/index.html'&&a.matches('.print,.record')&&HTMLDialogElement.prototype.showModal&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey)return
   if(a.dataset.open){e.preventDefault();openMedia(a)}
   else if(a.href===location.href)scroll()
  },true)
@@ -195,7 +197,7 @@ async function load(){
   scroll()
  })
  for(const js of session.scripts)await addScript(js)
- if(session.page==='index.html'){
+ if(session.page==='index.html'||session.page==='prints/index.html'){
   get('images/baycover.jpg').then(v=>document.documentElement.style.setProperty('--cover-bg','url('+v+')')).catch(()=>{})
  }
  await document.fonts.ready
