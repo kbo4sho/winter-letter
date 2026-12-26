@@ -18,6 +18,7 @@ const hash=()=>route()[1]?'#'+route()[1]:''
 const search=()=>route()[2]?'?'+decodeURIComponent(route()[2]):''
 const signed=(h,q)=>'#'+token+(h||q?'~'+h.replace(/^#/,''):'')+(q?'~'+encodeURIComponent(q.slice(1)):'')
 const jump=(action,state,title,value)=>{
+ if(value===undefined)return history[action](state,title)
  const url=new URL(value,location.href)
  if(url.pathname!==location.pathname||url.origin!==location.origin)throw Error('Route changed')
  history[action](state,title,signed(url.hash,search()))
@@ -96,6 +97,7 @@ function routeAnchor(a){
  if(!/(\.html|\/)$/.test(path)&&path!=='')return
  if(u.hash.slice(1).split('~')[0]===token)return
  const same=href.startsWith('#')
+ if(same&&session.page.startsWith('military/'))a.dataset.route=href
  const v=u.origin+u.pathname+signed(u.hash,same?search():u.search)
  if(a.href!==v)a.href=v
 }
@@ -138,7 +140,7 @@ async function openMedia(a){
  if(label)label.textContent='Preparing your copy…'
  try{
   const url=await get(path,p=>{if(label)label.textContent='Preparing your copy · '+p+'%'})
-  if(a.hasAttribute('download')||session.map[path][0]==='application/pdf'){
+  if(a.hasAttribute('download')||['application/pdf','text/plain'].includes(session.map[path][0])){
    const save=document.createElement('a');save.href=url;save.download=a.download||path.split('/').pop()
    document.body.appendChild(save);save.click();save.remove()
    if(label)label.textContent=previous
@@ -149,11 +151,12 @@ async function openMedia(a){
 function scroll(){
  if(!hash())return
  const el=document.getElementById(hash().slice(1))
- if(el&&/^(school|history|service|portrait)\//.test(session.page))el.scrollIntoView({block:'start'})
+ if(el&&/^(school|history|service|portrait|military\/putol)\//.test(session.page))el.scrollIntoView({block:'start'})
 }
-function addScript(source){
+function addScript(source,module=false){
  const u=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
  const t=document.createElement('script')
+ if(module)t.type='module'
  return new Promise((ok,fail)=>{
   t.onload=()=>{URL.revokeObjectURL(u);ok()};t.onerror=fail;t.src=u;document.body.appendChild(t)
  })
@@ -169,6 +172,15 @@ async function load(){
  window.invite={
   get hash(){return hash()},set hash(value){location.hash=signed(value,search())},get search(){return search()},
   push:(...args)=>jump('pushState',...args),replace:(...args)=>jump('replaceState',...args),
+  asset:path=>get(path),
+  async module(path){
+   if(session.map[path]?.[0]!=='text/javascript')throw Error('Module unavailable')
+   return import(await get(path))
+  },
+  async photo(path){
+   const match=identify(path)
+   if(match&&session.map[match.path]?.[0].startsWith('image/'))showPicture(await get(match.path))
+  },
   poster(el){get(poster).then(v=>el.poster=v).catch(()=>{})},
   setFilm(el,status,ready,fail){
    if(loaded.has(film)){el.src=loaded.get(film);return true}
@@ -197,6 +209,7 @@ async function load(){
   scroll()
  })
  for(const js of session.scripts)await addScript(js)
+ for(const js of session.modules||[])await addScript(js,true)
  if(session.page==='index.html'||session.page==='prints/index.html'){
   get('images/baycover.jpg').then(v=>document.documentElement.style.setProperty('--cover-bg','url('+v+')')).catch(()=>{})
  }
